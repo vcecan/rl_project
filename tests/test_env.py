@@ -1,10 +1,9 @@
-import shutil
-
 import pytest
+from conftest import HAS_JAVA
 
 from twc_rl.env import META_ACTIONS, TWCEnv
 
-pytestmark = pytest.mark.skipif(shutil.which("java") is None, reason="needs Java")
+pytestmark = pytest.mark.skipif(not HAS_JAVA, reason="needs Java")
 
 
 def test_reset_returns_sorted_actions_and_goal():

@@ -1,8 +1,6 @@
-import shutil
-
 import pytest
 
-from conftest import FakeEnv, FakeEnvFactory, FakePolicy
+from conftest import HAS_JAVA, FakeEnv, FakeEnvFactory, FakePolicy
 from twc_rl.baselines import GoldAgent, RandomAgent
 from twc_rl.evaluate import evaluate, load_eval_seeds
 
@@ -31,7 +29,7 @@ def test_random_agent_valid_and_reproducible():
 
 
 def test_gold_agent_solves_real_l1():
-    if shutil.which("java") is None:
+    if not HAS_JAVA:
         pytest.skip("no java")
     from twc_rl.env import TWCEnv
     env = TWCEnv(1, "dev")

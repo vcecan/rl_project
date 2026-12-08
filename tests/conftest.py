@@ -1,4 +1,5 @@
 import functools
+import subprocess
 
 import pytest
 import torch
@@ -6,6 +7,16 @@ from transformers import AutoTokenizer, Qwen2Config, Qwen2ForCausalLM
 
 from twc_rl.env import Obs
 from twc_rl.policy import LLMPolicy
+
+
+def _has_java() -> bool:  # shutil.which finds the macOS /usr/bin/java stub even without a JRE
+    try:
+        return subprocess.run(["java", "-version"], capture_output=True).returncode == 0
+    except FileNotFoundError:
+        return False
+
+
+HAS_JAVA = _has_java()
 
 
 @functools.cache

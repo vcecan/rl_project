@@ -65,8 +65,8 @@ python scripts/eval.py --agent checkpoint --checkpoint $CKPT --folds train dev t
 python scripts/plot.py --bars --runs results/m0_random.csv results/e3_dqn.csv results/e3_zeroshot.csv results/e3_best.csv --out figures/e3.png
 ```
 
-The bars average success over the levels present in each CSV; pass `--levels` to `eval.py` consistently so agents are
-compared on the same levels.
+The bars average success over the levels present in every input CSV (shown in the title); missing agent x fold pairs
+get no bar.
 
 Optional E4 (1.5B model, best setup, 1 seed). It may run out of memory on a T4; if it does, record that and stop:
 

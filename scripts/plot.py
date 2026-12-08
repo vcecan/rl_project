@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 
 p = argparse.ArgumentParser()
 p.add_argument("--runs", nargs="+", required=True, help="run dirs, or eval result CSVs with --bars")
-p.add_argument("--bars", action="store_true", help="grouped bars of success_rate (mean over levels) per agent x fold")
+p.add_argument("--bars", action="store_true", help="grouped bars of success_rate (mean over matched levels) per agent x fold")
 p.add_argument("--metric", default="success_rate")
 p.add_argument("--file", default="log.csv", choices=["log.csv", "eval.csv"])
 p.add_argument("--arms", action="store_true", help="plot the chosen level per update instead of --metric")
@@ -17,18 +17,23 @@ p.add_argument("--out", required=True)
 a = p.parse_args()
 if a.bars:
     import collections
-    acc = collections.defaultdict(list)
+    acc, lv = collections.defaultdict(dict), []
     for f in a.runs:
-        for r in csv.DictReader(open(f)):
-            acc[(r["agent"], r["fold"])].append(float(r["success_rate"]))
+        rows = list(csv.DictReader(open(f)))
+        lv.append({r["level"] for r in rows})
+        for r in rows:
+            acc[(r["agent"], r["fold"])][r["level"]] = float(r["success_rate"])
+    levels = sorted(set.intersection(*lv))  # level-matched across all input CSVs
     agents = list(dict.fromkeys(k[0] for k in acc))
     folds = list(dict.fromkeys(k[1] for k in acc))
+    w = 0.8 / len(folds)
     for j, fold in enumerate(folds):
-        plt.bar([i + j * 0.8 / len(folds) for i in range(len(agents))],
-                [sum(acc[(g, fold)]) / len(acc[(g, fold)]) if acc[(g, fold)] else 0 for g in agents],
-                0.8 / len(folds), label=fold)
-    plt.xticks([i + 0.4 - 0.4 / len(folds) for i in range(len(agents))], agents)
-    plt.ylabel("success_rate (mean over levels)"); plt.legend()
+        pts = [(i, sum(acc[(g, fold)][l] for l in levels) / len(levels)) for i, g in enumerate(agents)
+               if (g, fold) in acc and all(l in acc[(g, fold)] for l in levels)]  # missing pair: no bar
+        plt.bar([i + j * w for i, _ in pts], [y for _, y in pts], w, label=fold)
+    plt.xticks([i + 0.4 - w / 2 for i in range(len(agents))], agents)
+    plt.title("levels " + ",".join(levels))
+    plt.ylabel("success_rate (mean over matched levels)"); plt.legend()
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(a.out, dpi=150)
     raise SystemExit
