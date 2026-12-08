@@ -52,18 +52,28 @@ def load_checkpoint(path) -> dict:
     return torch.load(path, map_location="cpu", weights_only=False)  # our own file; holds Python RNG tuples
 
 
-def append_csv(path: Path, row: dict) -> None:
-    new = not path.exists()
-    if new:
-        fields = list(row)
-    else:
-        with open(path) as f:
-            fields = next(csv.reader(f))
-    with open(path, "a", newline="") as f:
+def read_csv(path: Path) -> list[dict]:
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def write_csv(path: Path, rows: list[dict]) -> None:
+    fields = list(dict.fromkeys(k for r in rows for k in r))  # union of keys, first-seen order
+    with open(path, "w", newline="") as f:
         w = csv.DictWriter(f, fields, restval="")
-        if new:
-            w.writeheader()
-        w.writerow(row)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def append_csv(path: Path, row: dict) -> None:
+    if not path.exists():
+        return write_csv(path, [row])
+    with open(path, newline="") as f:
+        fields = next(csv.reader(f))
+    if not set(row) <= set(fields):
+        return write_csv(path, read_csv(path) + [row])  # new column: rewrite with the union header
+    with open(path, "a", newline="") as f:
+        csv.DictWriter(f, fields, restval="").writerow(row)
 
 
 def rng_state(seed_rng: random.Random) -> dict:
@@ -108,6 +118,13 @@ def train(args, policy=None, env_factory=None) -> TrainResult:
         policy.load_lora_state(s["lora_state"]); opt.load_state_dict(s["optimizer"]); scaler.load_state_dict(s["scaler"])
         update, baseline, curriculum = s["update"], s["baseline"], s["curriculum"]
         set_rng_state(s["rng"], seed_rng)
+    for path in (out / "log.csv", out / "eval.csv"):  # drop rows logged after the last checkpoint; they are redone
+        if path.exists():
+            kept = [r for r in read_csv(path) if int(r["update"]) <= update]
+            if kept:
+                write_csv(path, kept)
+            else:
+                path.unlink()
 
     def checkpoint():
         save_checkpoint(ckpt, {"lora_state": policy.lora_state(), "optimizer": opt.state_dict(),

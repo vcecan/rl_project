@@ -1,22 +1,26 @@
+import csv
 from pathlib import Path
 
 import pytest
 import torch
 
 from conftest import FakeEnv, load_tok, make_policy
-from twc_rl.train import load_checkpoint, parse_args, save_checkpoint, train
+from twc_rl.train import append_csv, load_checkpoint, parse_args, save_checkpoint, train
 
 
-def train_for(out, updates, algo="reinforce_baseline", env=FakeEnv()):
+def train_for(out, updates, algo="reinforce_baseline", env=None):
+    env = env or FakeEnv()
     args = parse_args(["--algo", algo, "--updates", str(updates), "--seeds-per-update", "2", "--group-size", "2",
                        "--eval-every", "1000", "--out", str(out)])
     return train(args, policy=make_policy(load_tok()), env_factory=lambda level, fold: env).policy
 
 
 def test_resume_matches_straight_run(tmp_path):  # A9
-    a = train_for(tmp_path / "a", updates=3)
-    train_for(tmp_path / "b", updates=2); b = train_for(tmp_path / "b", updates=3)  # second call resumes
+    env_a, env_b = FakeEnv(), FakeEnv()
+    a = train_for(tmp_path / "a", updates=3, env=env_a)
+    train_for(tmp_path / "b", updates=2, env=env_b); b = train_for(tmp_path / "b", updates=3, env=env_b)  # resumes
     assert all(torch.equal(x, y) for x, y in zip(a.lora_state().values(), b.lora_state().values()))
+    assert env_b.reset_seeds == env_a.reset_seeds  # training-seed draw continues, not restarts
     assert len((tmp_path / "b" / "log.csv").read_text().splitlines()) == 1 + 3  # one header, log continued
 
 
@@ -36,3 +40,21 @@ def test_reinforce_update_changes_lora(tmp_path):
     before = make_policy(load_tok()).lora_state()
     after = train_for(tmp_path, updates=1, algo="reinforce").lora_state()
     assert before.keys() == after.keys() and any(not torch.equal(before[k], after[k]) for k in before)
+
+
+def updates_in(path):
+    return [int(r["update"]) for r in csv.DictReader(path.read_text().splitlines())]
+
+
+def test_resume_drops_rows_logged_after_checkpoint(tmp_path):
+    train_for(tmp_path, updates=2)
+    append_csv(tmp_path / "log.csv", {"update": 3, "level": 1})  # crashed after logging update 3, before its checkpoint
+    train_for(tmp_path, updates=3)
+    assert updates_in(tmp_path / "log.csv") == [1, 2, 3]
+
+
+def test_append_csv_widens_header(tmp_path):
+    append_csv(tmp_path / "x.csv", {"update": 1, "loss": 0.5})
+    append_csv(tmp_path / "x.csv", {"update": 2, "loss": 0.4, "value_loss": 0.1})
+    assert list(csv.DictReader((tmp_path / "x.csv").read_text().splitlines())) == [
+        {"update": "1", "loss": "0.5", "value_loss": ""}, {"update": "2", "loss": "0.4", "value_loss": "0.1"}]

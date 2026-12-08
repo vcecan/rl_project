@@ -30,6 +30,7 @@ class FakeEnv:
 
     def __init__(self, n_steps: int = 2, truncate_at: int | None = None):
         self.n_steps, self.level, self.steps, self.truncate_at = n_steps, 1, 0, truncate_at
+        self.reset_seeds = []
 
     def _obs(self, text: str, score: float = 0.0, done: bool = False) -> Obs:
         if self.n_steps == 2:
@@ -43,6 +44,7 @@ class FakeEnv:
 
     def reset(self, seed: int) -> Obs:
         self.steps = 0
+        self.reset_seeds.append(seed)
         return self._obs("start")
 
     def step(self, action: str):
