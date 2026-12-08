@@ -11,3 +11,4 @@ L5 (3, 4): seeds {'train': 1000, 'dev': 1000, 'test': 1000}, actions mean 7.1 ma
 ```
 
 Items to put away > 4 are refused by the env, so amendment A1 applies (L4=(2,3), L5=(3,4)).
+Max valid actions seen under random play: 27 (L4) / 23 (L5); no cap needed.

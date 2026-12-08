@@ -37,3 +37,8 @@ def test_step_limit_sets_truncated():
 def test_folds_have_disjoint_seeds():
     tr, dv = set(TWCEnv(1, "train").seeds()), set(TWCEnv(1, "dev").seeds())
     assert tr and dv and not tr & dv
+
+
+def test_game_params_pin_doors_and_inventory():
+    p = TWCEnv(3, "train").env.gameParams
+    assert "includeDoors=0" in p and "limitInventorySize=0" in p

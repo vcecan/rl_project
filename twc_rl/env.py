@@ -28,7 +28,7 @@ class TWCEnv:
     def set_level(self, level: int) -> None:
         locs, items = LEVELS[level]
         self.level = level
-        self.env.load("twc", f"numLocations={locs},numItemsToPutAway={items}")
+        self.env.load("twc", f"numLocations={locs},numItemsToPutAway={items},includeDoors=0,limitInventorySize=0")
 
     def seeds(self) -> list[int]:
         return list({"train": self.env.getValidSeedsTrain, "dev": self.env.getValidSeedsDev,
