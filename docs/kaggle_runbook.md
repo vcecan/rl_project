@@ -53,3 +53,23 @@ python scripts/plot.py --runs runs/e2_* --metric success_rate --out figures/e2.p
 
 `fixed` trains on `--level` (3 here); the other curricula choose among L1-L5 each update. Add `--file eval.csv` to
 plot dev evaluations, which run on the level chosen at that update.
+
+E3 generalization (seen `train` vs unseen `test`). `--folds train` uses the first 200 train seeds. The DQN trains on CPU
+in minutes (one per level, `runs/dqn_l{L}.pt`); the commands below produce the other agents' rows. Set `CKPT` to the
+best E1/E2 checkpoint (placeholder, not a valid value):
+
+```
+CKPT=...
+python scripts/eval.py --agent zeroshot --folds train dev test --out results/e3_zeroshot.csv
+python scripts/eval.py --agent checkpoint --checkpoint $CKPT --folds train dev test --out results/e3_best.csv
+python scripts/plot.py --bars --runs results/m0_random.csv results/e3_dqn.csv results/e3_zeroshot.csv results/e3_best.csv --out figures/e3.png
+```
+
+The bars average success over the levels present in each CSV; pass `--levels` to `eval.py` consistently so agents are
+compared on the same levels.
+
+Optional E4 (1.5B model, best setup, 1 seed). It may run out of memory on a T4; if it does, record that and stop:
+
+```
+python scripts/train.py --model Qwen/Qwen2.5-1.5B-Instruct --algo $ALGO --level 3 --updates 300 --seed 0 --out runs/e4_1p5b
+```

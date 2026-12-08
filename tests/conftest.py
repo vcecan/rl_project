@@ -52,7 +52,7 @@ class FakeEnv:
         if self.truncate_at is not None and self.steps >= self.truncate_at:
             return Obs(f"after {action}", "goal", "", ["noop"], 0.5, True, True), 0.0
         done = self.steps >= self.n_steps
-        return self._obs(f"after {action}", 1.0 if done else 0.0, done), 0.0
+        return self._obs(f"after {action}", 1.0 if done else 0.0, done), (1.0 if done else 0.0)
 
 
 class FakePolicy:
