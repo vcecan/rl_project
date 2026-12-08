@@ -16,3 +16,8 @@ def test_history_passed_to_prompt_is_last_three():
     ep = play_episode(FakePolicy(), FakeEnv(n_steps=6), seed=0)
     p = ep.steps[4].prompt  # 5th step: history is steps 2-4
     assert all(f"> act{i}\n" in p for i in (2, 3, 4)) and "> act1\n" not in p
+
+
+def test_truncated_episode_records_last_value():
+    ep = play_episode(FakePolicy(value=0.7), FakeEnv(n_steps=6, truncate_at=2), seed=0)
+    assert ep.steps[-1].truncated and not ep.success and ep.last_value == 0.7
