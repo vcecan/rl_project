@@ -32,3 +32,8 @@ class FakePolicy:
 
     def act(self, prompt, actions, greedy, obs=None):
         return (actions.index(self.index_of) if self.index_of in actions else 0), 0.0, self.value
+
+
+class FakeEnvFactory:
+    def __call__(self, level: int, fold: str) -> FakeEnv:
+        return FakeEnv()
