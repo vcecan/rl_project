@@ -24,3 +24,13 @@ At MPS speed, 16 episodes cost 16 x 10-13 s, about 160-210 s per update. 300 upd
 50-seed evals (about 3 min each). On a T4 with fp16 autocast this should be faster, but nobody has measured it yet.
 Take the real seconds/update from the `seconds` column of `runs/m1_l1/log.csv` after the first Kaggle session and
 size E1/E2 as runs x updates x seconds. Episodes get shorter as success rises, so early updates are the slowest.
+
+## GRPO and PPO smoke (L1, `--updates 2 --seeds-per-update 1 --group-size 4 --eval-every 2`, MPS)
+
+| algo | update 1 s | update 2 s | notes |
+|---|---|---|---|
+| grpo | 20.6 | 89.3 | update 1: all 4 episodes failed identically, group skipped, no backward |
+| ppo | 110.9 | 103.4 | 2 epochs, value loss 2.47 then 0.29 |
+
+A GRPO/PPO update costs about 2x REINFORCE per env step (2 epochs, one backward per step each). Sized for E1 in
+`docs/kaggle_runbook.md`: 8 runs x 300 updates; the real G=8, 2-seed update is about 4x these smoke updates on MPS.

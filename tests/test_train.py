@@ -12,13 +12,13 @@ def train_for(out, updates, algo="reinforce_baseline", env=None):
     env = env or FakeEnv()
     args = parse_args(["--algo", algo, "--updates", str(updates), "--seeds-per-update", "2", "--group-size", "2",
                        "--eval-every", "1000", "--out", str(out)])
-    return train(args, policy=make_policy(load_tok()), env_factory=lambda level, fold: env).policy
+    return train(args, policy=make_policy(load_tok(), value_head=algo == "ppo"), env_factory=lambda level, fold: env)
 
 
 def test_resume_matches_straight_run(tmp_path):  # A9
     env_a, env_b = FakeEnv(), FakeEnv()
-    a = train_for(tmp_path / "a", updates=3, env=env_a)
-    train_for(tmp_path / "b", updates=2, env=env_b); b = train_for(tmp_path / "b", updates=3, env=env_b)  # resumes
+    a = train_for(tmp_path / "a", updates=3, env=env_a).policy
+    train_for(tmp_path / "b", updates=2, env=env_b); b = train_for(tmp_path / "b", updates=3, env=env_b).policy  # resumes
     assert all(torch.equal(x, y) for x, y in zip(a.lora_state().values(), b.lora_state().values()))
     assert env_b.reset_seeds == env_a.reset_seeds  # training-seed draw continues, not restarts
     assert len((tmp_path / "b" / "log.csv").read_text().splitlines()) == 1 + 3  # one header, log continued
@@ -38,7 +38,7 @@ def test_crash_mid_save_keeps_previous(tmp_path, monkeypatch):  # Review Focus 4
 
 def test_reinforce_update_changes_lora(tmp_path):
     before = make_policy(load_tok()).lora_state()
-    after = train_for(tmp_path, updates=1, algo="reinforce").lora_state()
+    after = train_for(tmp_path, updates=1, algo="reinforce").policy.lora_state()
     assert before.keys() == after.keys() and any(not torch.equal(before[k], after[k]) for k in before)
 
 
@@ -58,3 +58,16 @@ def test_append_csv_widens_header(tmp_path):
     append_csv(tmp_path / "x.csv", {"update": 2, "loss": 0.4, "value_loss": 0.1})
     assert list(csv.DictReader((tmp_path / "x.csv").read_text().splitlines())) == [
         {"update": "1", "loss": "0.5", "value_loss": ""}, {"update": "2", "loss": "0.4", "value_loss": "0.1"}]
+
+
+def test_grpo_update_skips_equal_groups(tmp_path):  # every episode fails identically
+    r = train_for(tmp_path, updates=1, algo="grpo", env=FakeEnv(truncate_at=1))
+    assert r.last_loss == 0.0 and all(torch.isfinite(p).all() for p in r.policy.parameters())
+    assert r.log_rows[-1]["skipped_groups"] == 2
+
+
+def test_ppo_value_loss_logged_and_head_trains(tmp_path):
+    before = [p.clone() for p in make_policy(load_tok(), value_head=True).value_parameters()]
+    r = train_for(tmp_path, updates=1, algo="ppo")
+    assert "value_loss" in r.log_rows[-1]
+    assert any(not torch.equal(b, a) for b, a in zip(before, r.policy.value_parameters()))
