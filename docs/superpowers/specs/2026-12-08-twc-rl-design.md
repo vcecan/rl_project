@@ -2,7 +2,7 @@
 
 8 Dec 2026 · Valerian Cecan
 
-> Source: the original project plan (Claude Doc), copied verbatim below, followed by **Amendments from review (2026-12-08)**. Where an amendment and the original disagree, the amendment wins.
+> Source: the original project plan, copied verbatim below, followed by **Amendments from review (2026-12-08)**. Where an amendment and the original disagree, the amendment wins.
 
 ## Summary
 
