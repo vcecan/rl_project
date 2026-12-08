@@ -1,3 +1,5 @@
+import torch
+
 from conftest import FakeEnv, FakePolicy
 from twc_rl.rollout import collect, play_episode
 
@@ -21,3 +23,12 @@ def test_history_passed_to_prompt_is_last_three():
 def test_truncated_episode_records_last_value():
     ep = play_episode(FakePolicy(value=0.7), FakeEnv(n_steps=6, truncate_at=2), seed=0)
     assert ep.steps[-1].truncated and not ep.success and ep.last_value == 0.7
+
+
+def test_rollout_logp_matches_recomputed():
+    from conftest import load_tok, make_policy
+    policy = make_policy(load_tok())
+    ep = play_episode(policy, FakeEnv(n_steps=3), seed=0)
+    for s in ep.steps:
+        lp = policy.dist(s.prompt, s.actions)[0].log_prob(torch.tensor(s.chosen))
+        assert torch.allclose(lp, torch.tensor(s.logp), atol=1e-5)

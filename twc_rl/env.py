@@ -41,7 +41,9 @@ class TWCEnv:
         actions = sorted(infos["validActions"])
         if self.steps > 0:
             actions = [a for a in actions if a not in META_ACTIONS]
-        return Obs(infos["observation"], self.goal, infos["inventory"], actions,
+        # after turn 0, "observation" is only the action reply; "look" is the current room
+        text = infos["observation"] + ("\n" + infos["look"] if self.steps > 0 else "")
+        return Obs(text, self.goal, infos["inventory"], actions,
                    score, env_done or truncated, truncated)
 
     def reset(self, seed: int) -> Obs:

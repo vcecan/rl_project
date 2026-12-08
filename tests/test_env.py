@@ -41,3 +41,9 @@ def test_folds_have_disjoint_seeds():
 def test_game_params_pin_doors_and_inventory():
     p = TWCEnv(3, "train").env.gameParams
     assert "includeDoors=0" in p and "limitInventorySize=0" in p
+
+
+def test_obs_after_step_still_describes_room():
+    env = TWCEnv(1, "train"); obs = env.reset(env.seeds()[0])
+    obs, _ = env.step(next(a for a in obs.actions if a.startswith("take ")))
+    assert obs.text.startswith("You take") and "In one part of the room you see" in obs.text

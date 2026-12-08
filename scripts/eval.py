@@ -13,17 +13,18 @@ p.add_argument("--folds", nargs="+", default=["dev", "test"])
 p.add_argument("--levels", nargs="+", type=int, default=[1, 2, 3, 4, 5])
 p.add_argument("--n-seeds", type=int, default=200)
 p.add_argument("--out", required=True)
+p.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
 p.add_argument("--checkpoint", help="ckpt.pt for --agent checkpoint, or the DQN .pt for --agent dqn")
 a = p.parse_args()
 
 if a.agent == "zeroshot":
     from twc_rl.policy import LLMPolicy
-    llm = LLMPolicy("Qwen/Qwen2.5-0.5B-Instruct")  # fresh LoRA has B=0: exactly the base model
+    llm = LLMPolicy(a.model)  # fresh LoRA has B=0: exactly the base model
 if a.agent == "checkpoint":
     from twc_rl.policy import LLMPolicy
     from twc_rl.train import load_checkpoint
     state = load_checkpoint(a.checkpoint)["lora_state"]
-    llm = LLMPolicy("Qwen/Qwen2.5-0.5B-Instruct", value_head=any(k.startswith("value_head") for k in state))
+    llm = LLMPolicy(a.model, value_head=any(k.startswith("value_head") for k in state))
     llm.load_lora_state(state)
 if a.agent == "dqn":
     from twc_rl.dqn import DQNAgent

@@ -18,7 +18,7 @@ from twc_rl.evaluate import evaluate, load_eval_seeds
 from twc_rl.env import LEVELS
 from twc_rl.rollout import collect
 
-GAMMA, ENT_COEF, LORA_LR, VALUE_LR, MAX_GRAD_NORM, CKPT_EVERY, BASELINE_MOMENTUM = 0.99, 0.01, 1e-5, 1e-4, 1.0, 100, 0.9
+GAMMA, ENT_COEF, LORA_LR, VALUE_LR, MAX_GRAD_NORM, BASELINE_MOMENTUM = 0.99, 0.01, 1e-5, 1e-4, 1.0, 0.9
 VALUE_COEF = 0.5
 
 
@@ -42,6 +42,7 @@ def parse_args(argv=None):
     p.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     p.add_argument("--out", required=True)
     p.add_argument("--eval-every", type=int, default=100)
+    p.add_argument("--ckpt-every", type=int, default=100)
     return p.parse_args(argv)
 
 
@@ -120,7 +121,9 @@ def train(args, policy=None, env_factory=None) -> TrainResult:
     ckpt = out / "ckpt.pt"
     if ckpt.exists():
         s = load_checkpoint(ckpt)
-        policy.load_lora_state(s["lora_state"]); opt.load_state_dict(s["optimizer"]); scaler.load_state_dict(s["scaler"])
+        policy.load_lora_state(s["lora_state"]); opt.load_state_dict(s["optimizer"])
+        if s["scaler"]:  # empty when saved on MPS/CPU
+            scaler.load_state_dict(s["scaler"])
         update, baseline = s["update"], s["baseline"]
         cur.load_state_dict(s["curriculum"])
         set_rng_state(s["rng"], seed_rng)
@@ -208,7 +211,7 @@ def train(args, policy=None, env_factory=None) -> TrainResult:
             dev_seeds = dev_seeds or load_eval_seeds()["dev"]
             r = evaluate(policy, env_factory, level, "dev", dev_seeds[level][:50])
             append_csv(out / "eval.csv", {"update": update, "level": level, **r})
-        if update % CKPT_EVERY == 0:
+        if update % args.ckpt_every == 0:
             checkpoint()
     checkpoint()
     return TrainResult(policy, rows, loss_total)

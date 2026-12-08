@@ -82,3 +82,12 @@ def test_ucb_curriculum_visits_levels_and_resumes(tmp_path):
     assert [row["level"] for row in b.log_rows] == [row["level"] for row in r.log_rows][3:]
     end = load_checkpoint(tmp_path / "b" / "ckpt.pt")["curriculum"]
     assert end == load_checkpoint(tmp_path / "a" / "ckpt.pt")["curriculum"] and end != mid
+
+
+def test_ckpt_every_and_empty_scaler_resume(tmp_path):
+    args = parse_args(["--algo", "reinforce", "--updates", "1", "--ckpt-every", "5", "--out", str(tmp_path)])
+    assert args.ckpt_every == 5
+    train_for(tmp_path, updates=1)
+    s = load_checkpoint(tmp_path / "ckpt.pt"); s["scaler"] = {}  # as saved without CUDA
+    save_checkpoint(tmp_path / "ckpt.pt", s)
+    train_for(tmp_path, updates=2)  # resumes without touching the scaler
