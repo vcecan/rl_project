@@ -1,0 +1,6 @@
+agent,fold,level,success_rate,mean_steps_solved,mean_score,repeated_actions_per_episode,n_seeds
+random,dev,1,0.795,14.132075471698114,0.8275,13.95,200
+random,dev,2,0.335,21.71641791044776,0.49875,27.525,200
+random,dev,3,0.17,32.5,0.38416666666666666,29.935,200
+random,dev,4,0.0,0.0,0.16916666666666663,28.93,200
+random,dev,5,0.0,0.0,0.135,25.79,200
