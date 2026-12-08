@@ -8,10 +8,10 @@ from conftest import FakeEnv, load_tok, make_policy
 from twc_rl.train import append_csv, load_checkpoint, parse_args, save_checkpoint, train
 
 
-def train_for(out, updates, algo="reinforce_baseline", env=None):
+def train_for(out, updates, algo="reinforce_baseline", env=None, curriculum="fixed"):
     env = env or FakeEnv()
     args = parse_args(["--algo", algo, "--updates", str(updates), "--seeds-per-update", "2", "--group-size", "2",
-                       "--eval-every", "1000", "--out", str(out)])
+                       "--eval-every", "1000", "--curriculum", curriculum, "--out", str(out)])
     return train(args, policy=make_policy(load_tok(), value_head=algo == "ppo"), env_factory=lambda level, fold: env)
 
 
@@ -71,3 +71,14 @@ def test_ppo_value_loss_logged_and_head_trains(tmp_path):
     r = train_for(tmp_path, updates=1, algo="ppo")
     assert "value_loss" in r.log_rows[-1]
     assert any(not torch.equal(b, a) for b, a in zip(before, r.policy.value_parameters()))
+
+
+def test_ucb_curriculum_visits_levels_and_resumes(tmp_path):
+    r = train_for(tmp_path / "a", updates=5, curriculum="ucb")
+    assert sorted(row["level"] for row in r.log_rows) == [1, 2, 3, 4, 5]
+    train_for(tmp_path / "b", updates=3, curriculum="ucb")
+    mid = load_checkpoint(tmp_path / "b" / "ckpt.pt")["curriculum"]
+    b = train_for(tmp_path / "b", updates=5, curriculum="ucb")  # resumes mid-curriculum
+    assert [row["level"] for row in b.log_rows] == [row["level"] for row in r.log_rows][3:]
+    end = load_checkpoint(tmp_path / "b" / "ckpt.pt")["curriculum"]
+    assert end == load_checkpoint(tmp_path / "a" / "ckpt.pt")["curriculum"] and end != mid

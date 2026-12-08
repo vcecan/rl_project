@@ -13,7 +13,9 @@ import numpy as np
 import torch
 
 from twc_rl.algos import clipped_pg_loss, gae, grpo_advantages, reinforce_advantages
+from twc_rl.curriculum import make_curriculum
 from twc_rl.evaluate import evaluate, load_eval_seeds
+from twc_rl.env import LEVELS
 from twc_rl.rollout import collect
 
 GAMMA, ENT_COEF, LORA_LR, VALUE_LR, MAX_GRAD_NORM, CKPT_EVERY, BASELINE_MOMENTUM = 0.99, 0.01, 1e-5, 1e-4, 1.0, 100, 0.9
@@ -30,7 +32,7 @@ class TrainResult:
 def parse_args(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--algo", choices=["reinforce", "reinforce_baseline", "grpo", "ppo"], required=True)
-    p.add_argument("--curriculum", choices=["fixed"], default="fixed")
+    p.add_argument("--curriculum", choices=["fixed", "uniform", "schedule", "ucb", "thompson"], default="fixed")
     p.add_argument("--level", type=int, default=3)
     p.add_argument("--updates", type=int, default=2000)
     p.add_argument("--seeds-per-update", type=int, default=2)
@@ -112,13 +114,15 @@ def train(args, policy=None, env_factory=None) -> TrainResult:
     cuda = policy.device.type == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=cuda)
     epochs = args.epochs or (2 if args.algo in ("grpo", "ppo") else 1)
-    update, baseline, curriculum = 0, None, {"level": args.level}  # fixed curriculum: always args.level
+    update, baseline = 0, None
+    cur = make_curriculum(args.curriculum, sorted(LEVELS), args.seed, args.level)
 
     ckpt = out / "ckpt.pt"
     if ckpt.exists():
         s = load_checkpoint(ckpt)
         policy.load_lora_state(s["lora_state"]); opt.load_state_dict(s["optimizer"]); scaler.load_state_dict(s["scaler"])
-        update, baseline, curriculum = s["update"], s["baseline"], s["curriculum"]
+        update, baseline = s["update"], s["baseline"]
+        cur.load_state_dict(s["curriculum"])
         set_rng_state(s["rng"], seed_rng)
     for path in (out / "log.csv", out / "eval.csv"):  # drop rows logged after the last checkpoint; they are redone
         if path.exists():
@@ -131,17 +135,18 @@ def train(args, policy=None, env_factory=None) -> TrainResult:
     def checkpoint():
         save_checkpoint(ckpt, {"lora_state": policy.lora_state(), "optimizer": opt.state_dict(),
                                "scaler": scaler.state_dict(), "update": update, "baseline": baseline,
-                               "curriculum": curriculum, "rng": rng_state(seed_rng)})
+                               "curriculum": cur.state_dict(), "rng": rng_state(seed_rng)})
 
     rows, loss_total = [], float("nan")
     dev_seeds = None
     while update < args.updates:
         update += 1
         t0 = time.time()
-        level = curriculum["level"]
+        level = cur.choose()
         env = env_factory(level, "train")
         eps = collect(policy, env, seed_rng.sample(env.seeds(), args.seeds_per_update), args.group_size)
 
+        cur.update(level, [e.success for e in eps])
         returns = [sum(s.reward for s in e.steps) for e in eps]
         skipped, targets = 0, [None] * len(eps)
         if args.algo == "reinforce":

@@ -36,3 +36,20 @@ python scripts/plot.py --runs runs/e1_* --metric success_rate --out figures/e1.p
 
 GRPO and PPO use 2 epochs per update by default (`--epochs` overrides); `--eval-every` defaults to 100.
 Add `--file eval.csv` to the plot command to plot the dev evaluations instead.
+
+E2 curriculum comparison (5 curricula x seeds 0 and 1; rerun a command to resume). Set `ALGO` to the best algo from E1
+(`reinforce`, `reinforce_baseline`, `grpo` or `ppo`); the `ALGO=...` line is a placeholder, not a valid value:
+
+```
+ALGO=...
+for s in 0 1; do
+  for c in fixed uniform schedule ucb thompson; do
+    python scripts/train.py --algo $ALGO --curriculum $c --level 3 --updates 300 --seed $s --out runs/e2_${c}_s$s
+  done
+done
+python scripts/plot.py --runs runs/e2_* --arms --out figures/e2_arms.png
+python scripts/plot.py --runs runs/e2_* --metric success_rate --out figures/e2.png
+```
+
+`fixed` trains on `--level` (3 here); the other curricula choose among L1-L5 each update. Add `--file eval.csv` to
+plot dev evaluations, which run on the level chosen at that update.
