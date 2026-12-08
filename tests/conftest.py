@@ -1,4 +1,28 @@
+import functools
+
+import pytest
+import torch
+from transformers import AutoTokenizer, Qwen2Config, Qwen2ForCausalLM
+
 from twc_rl.env import Obs
+from twc_rl.policy import LLMPolicy
+
+
+@functools.cache
+def load_tok():
+    return AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+
+
+@pytest.fixture
+def tok():
+    return load_tok()
+
+
+def make_policy(tok, value_head=False):
+    torch.manual_seed(0)
+    model = Qwen2ForCausalLM(Qwen2Config(vocab_size=len(tok), hidden_size=64, num_hidden_layers=2,
+                                         num_attention_heads=4, num_key_value_heads=2, intermediate_size=128))
+    return LLMPolicy("unused", value_head=value_head, model=model, tokenizer=tok)
 
 
 class FakeEnv:
@@ -13,6 +37,9 @@ class FakeEnv:
         else:
             actions = [f"act{self.steps + 1}", "noop"]
         return Obs(text, "goal", "", actions, score, done, False)
+
+    def seeds(self) -> list[int]:
+        return list(range(10))
 
     def reset(self, seed: int) -> Obs:
         self.steps = 0

@@ -1,23 +1,9 @@
 import pytest
 import torch
-from transformers import AutoTokenizer, Qwen2Config, Qwen2ForCausalLM
-
-from twc_rl.policy import LLMPolicy
+from conftest import make_policy
 
 PROMPT = "<|im_start|>user\nYou see a sock.<|im_end|>\n<|im_start|>assistant\n"
 ACTS = ["take sock", "put sock in drawer", "go east"]
-
-
-@pytest.fixture(scope="module")
-def tok():
-    return AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
-
-
-def make_policy(tok, value_head=False):
-    torch.manual_seed(0)
-    model = Qwen2ForCausalLM(Qwen2Config(vocab_size=len(tok), hidden_size=64, num_hidden_layers=2,
-                                         num_attention_heads=4, num_key_value_heads=2, intermediate_size=128))
-    return LLMPolicy("unused", value_head=value_head, model=model, tokenizer=tok)
 
 
 @pytest.fixture

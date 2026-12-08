@@ -1,0 +1,167 @@
+"""Main RL training loop: collect episodes, compute advantages, one clipped-PG update, log, checkpoint, resume."""
+import argparse
+import csv
+import functools
+import os
+import random
+import statistics
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from twc_rl.algos import clipped_pg_loss, reinforce_advantages
+from twc_rl.evaluate import evaluate, load_eval_seeds
+from twc_rl.rollout import collect
+
+GAMMA, ENT_COEF, LORA_LR, VALUE_LR, MAX_GRAD_NORM, CKPT_EVERY, BASELINE_MOMENTUM = 0.99, 0.01, 1e-5, 1e-4, 1.0, 100, 0.9
+
+
+@dataclass
+class TrainResult:
+    policy: object
+    log_rows: list[dict]
+    last_loss: float
+
+
+def parse_args(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--algo", choices=["reinforce", "reinforce_baseline"], required=True)
+    p.add_argument("--curriculum", choices=["fixed"], default="fixed")
+    p.add_argument("--level", type=int, default=3)
+    p.add_argument("--updates", type=int, default=2000)
+    p.add_argument("--seeds-per-update", type=int, default=2)
+    p.add_argument("--group-size", type=int, default=8)
+    p.add_argument("--epochs", type=int, default=1)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    p.add_argument("--out", required=True)
+    p.add_argument("--eval-every", type=int, default=100)
+    return p.parse_args(argv)
+
+
+def save_checkpoint(path, state: dict) -> None:
+    tmp = f"{path}.tmp"
+    torch.save(state, tmp)
+    os.replace(tmp, path)
+
+
+def load_checkpoint(path) -> dict:
+    return torch.load(path, map_location="cpu", weights_only=False)  # our own file; holds Python RNG tuples
+
+
+def append_csv(path: Path, row: dict) -> None:
+    new = not path.exists()
+    if new:
+        fields = list(row)
+    else:
+        with open(path) as f:
+            fields = next(csv.reader(f))
+    with open(path, "a", newline="") as f:
+        w = csv.DictWriter(f, fields, restval="")
+        if new:
+            w.writeheader()
+        w.writerow(row)
+
+
+def rng_state(seed_rng: random.Random) -> dict:
+    s = {"python": random.getstate(), "seed_rng": seed_rng.getstate(), "numpy": np.random.get_state(),
+         "torch": torch.get_rng_state()}
+    if torch.cuda.is_available():
+        s["cuda"] = torch.cuda.get_rng_state_all()
+    if torch.backends.mps.is_available():
+        s["mps"] = torch.mps.get_rng_state()
+    return s
+
+
+def set_rng_state(s: dict, seed_rng: random.Random) -> None:
+    random.setstate(s["python"]); seed_rng.setstate(s["seed_rng"]); np.random.set_state(s["numpy"])
+    torch.set_rng_state(s["torch"])
+    if "cuda" in s and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(s["cuda"])
+    if "mps" in s and torch.backends.mps.is_available():
+        torch.mps.set_rng_state(s["mps"])
+
+
+def train(args, policy=None, env_factory=None) -> TrainResult:
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    random.seed(args.seed); np.random.seed(args.seed); torch.manual_seed(args.seed)
+    seed_rng = random.Random(args.seed)
+    if policy is None:
+        from twc_rl.policy import LLMPolicy
+        policy = LLMPolicy(args.model)
+    if env_factory is None:
+        from twc_rl.env import TWCEnv
+        env_factory = functools.cache(TWCEnv)  # one JVM per (level, fold)
+    groups = [{"params": policy.lora_parameters(), "lr": LORA_LR}, {"params": policy.value_parameters(), "lr": VALUE_LR}]
+    opt = torch.optim.AdamW([g for g in groups if g["params"]])
+    cuda = policy.device.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=cuda)
+    update, baseline, curriculum = 0, None, {"level": args.level}  # fixed curriculum: always args.level
+
+    ckpt = out / "ckpt.pt"
+    if ckpt.exists():
+        s = load_checkpoint(ckpt)
+        policy.load_lora_state(s["lora_state"]); opt.load_state_dict(s["optimizer"]); scaler.load_state_dict(s["scaler"])
+        update, baseline, curriculum = s["update"], s["baseline"], s["curriculum"]
+        set_rng_state(s["rng"], seed_rng)
+
+    def checkpoint():
+        save_checkpoint(ckpt, {"lora_state": policy.lora_state(), "optimizer": opt.state_dict(),
+                               "scaler": scaler.state_dict(), "update": update, "baseline": baseline,
+                               "curriculum": curriculum, "rng": rng_state(seed_rng)})
+
+    rows, loss_total = [], float("nan")
+    dev_seeds = None
+    while update < args.updates:
+        update += 1
+        t0 = time.time()
+        level = curriculum["level"]
+        env = env_factory(level, "train")
+        eps = collect(policy, env, seed_rng.sample(env.seeds(), args.seeds_per_update), args.group_size)
+
+        returns = [sum(s.reward for s in e.steps) for e in eps]
+        if args.algo == "reinforce":
+            advs = [reinforce_advantages(e, GAMMA, 0.0) for e in eps]
+        else:
+            if baseline is None:
+                baseline = statistics.fmean(returns)
+            advs = [reinforce_advantages(e, GAMMA, baseline) for e in eps]
+            baseline = BASELINE_MOMENTUM * baseline + (1 - BASELINE_MOMENTUM) * statistics.fmean(returns)
+
+        batch = [(s, a) for e, adv in zip(eps, advs) for s, a in zip(e.steps, adv)]
+        for _ in range(args.epochs):
+            loss_total, ent_total = 0.0, 0.0
+            opt.zero_grad()
+            for step, adv in batch:  # one step at a time so memory stays flat
+                with torch.autocast("cuda", dtype=torch.float16, enabled=cuda):
+                    d, _ = policy.dist(step.prompt, step.actions)
+                idx = torch.tensor(step.chosen, device=policy.device)
+                ent = d.entropy()
+                loss = (clipped_pg_loss(d.log_prob(idx), torch.tensor(step.logp, device=policy.device),
+                                        torch.tensor(adv, device=policy.device)) - ENT_COEF * ent) / len(batch)
+                scaler.scale(loss).backward()
+                loss_total += loss.item(); ent_total += ent.item() / len(batch)
+            scaler.unscale_(opt)
+            torch.nn.utils.clip_grad_norm_(policy.lora_parameters() + policy.value_parameters(), MAX_GRAD_NORM)
+            scaler.step(opt)
+            scaler.update()
+
+        row = {"update": update, "level": level, "success_rate": statistics.fmean(e.success for e in eps),
+               "mean_return": statistics.fmean(returns), "loss": loss_total, "entropy": ent_total,
+               "seconds": time.time() - t0}
+        rows.append(row)
+        append_csv(out / "log.csv", row)
+        print(row, flush=True)
+
+        if update % args.eval_every == 0:
+            dev_seeds = dev_seeds or load_eval_seeds()["dev"]
+            r = evaluate(policy, env_factory, level, "dev", dev_seeds[level][:50])
+            append_csv(out / "eval.csv", {"update": update, "level": level, **r})
+        if update % CKPT_EVERY == 0:
+            checkpoint()
+    checkpoint()
+    return TrainResult(policy, rows, loss_total)

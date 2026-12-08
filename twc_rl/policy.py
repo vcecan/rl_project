@@ -36,6 +36,15 @@ class LLMPolicy(torch.nn.Module):
     def value_parameters(self):
         return list(self.value_head.parameters()) if self.value_head is not None else []
 
+    def lora_state(self) -> dict[str, torch.Tensor]:
+        return {k: p.detach().clone() for k, p in self.named_parameters() if p.requires_grad}
+
+    def load_lora_state(self, state: dict[str, torch.Tensor]) -> None:
+        trainable = {k for k, p in self.named_parameters() if p.requires_grad}
+        if set(state) != trainable:
+            raise ValueError("checkpoint LoRA/value-head keys do not match the policy")
+        self.load_state_dict(state, strict=False)
+
     def forward(self, prompt: str, actions: list[str]):
         P = self.tokenizer(prompt).input_ids
         A = [self.tokenizer(a, add_special_tokens=False).input_ids for a in actions]
