@@ -47,3 +47,10 @@ def test_obs_after_step_still_describes_room():
     env = TWCEnv(1, "train"); obs = env.reset(env.seeds()[0])
     obs, _ = env.step(next(a for a in obs.actions if a.startswith("take ")))
     assert obs.text.startswith("You take") and "In one part of the room you see" in obs.text
+
+
+def test_starts_when_jvm_logs_to_stdout(monkeypatch):
+    # Colab's JVM prints a cgroup warning to stdout, which py4j misreads as the port number
+    monkeypatch.setenv("JAVA_TOOL_OPTIONS", "-Xlog:gc=info:stdout")
+    env = TWCEnv(1, "train")
+    assert env.reset(env.seeds()[0]).actions

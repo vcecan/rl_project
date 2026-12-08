@@ -1,6 +1,10 @@
+import os
 from dataclasses import dataclass
 
 from textworld_express import TextWorldExpressEnv
+
+# py4j reads the JVM's first stdout line as its port; route JVM logging (e.g. Colab's cgroup warning) to stderr
+_JVM_LOG_TO_STDERR = "-Xlog:disable -Xlog:all=warning:stderr"
 
 # level -> (numLocations, numItemsToPutAway); the env refuses > 4 items (spec amendment A1)
 LEVELS = {1: (1, 1), 2: (1, 2), 3: (1, 3), 4: (2, 3), 5: (3, 4)}
@@ -21,6 +25,9 @@ class Obs:
 class TWCEnv:
     def __init__(self, level: int, fold: str, step_limit: int = 50):
         self.fold, self.step_limit, self.steps = fold, step_limit, 0
+        opts = os.environ.get("JAVA_TOOL_OPTIONS", "")
+        if _JVM_LOG_TO_STDERR not in opts:
+            os.environ["JAVA_TOOL_OPTIONS"] = f"{opts} {_JVM_LOG_TO_STDERR}".strip()
         # our own counter enforces the limit; the env's is just a looser backstop
         self.env = TextWorldExpressEnv(envStepLimit=step_limit + 10)
         self.set_level(level)
