@@ -1,5 +1,15 @@
 # Kaggle runbook
 
+## Colab
+
+`notebooks/train_colab.ipynb` (Open in Colab from GitHub, T4 runtime): mounts Drive, clones the repo, installs Java
+and the package, and symlinks `runs/` and `results/` to `MyDrive/rl_project/`. Every command below then works as
+written, and checkpoints survive disconnects: after a drop, rerun cells 1-2 and the same train command to resume.
+Keep the tab open (idle sessions disconnect). Colab's free GPU time is not a fixed quota, so long runs may be
+throttled; `--ckpt-every 10` keeps the loss per drop small.
+
+## Kaggle
+
 Before anything else on Kaggle, run `pytest -q` (needs Java; installed by the notebook): `from_pretrained(dtype=)` needs a
 recent transformers (`pyproject.toml` pins `>=5.0`).
 
