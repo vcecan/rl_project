@@ -4,7 +4,7 @@ Four policy-gradient agents and a Double Dueling DQN learn to put away four obje
 
 ## Benchmark
 
-Each agent trained for 1,440 episodes per seed. Success rates cover the same 200 games × 3 training seeds. Mean steps include failures.
+Each agent trained for 1,440 episodes per seed. Success rates cover the same 200 games × 3 training seeds. Mean steps include failures. We computed Qwen features in FP16 on an RTX 3060. CPU runs use FP32 and may yield different scores.
 
 | Agent | By step 20 | By step 50 | Mean steps |
 |---|---:|---:|---:|
