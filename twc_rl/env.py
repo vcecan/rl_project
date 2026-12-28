@@ -23,8 +23,9 @@ class Obs:
 
 
 class TWCEnv:
-    def __init__(self, level: int, fold: str, step_limit: int = 50):
+    def __init__(self, level: int, fold: str, step_limit: int = 50, *, generate_gold: bool = True):
         self.fold, self.step_limit, self.steps = fold, step_limit, 0
+        self.generate_gold = generate_gold
         opts = os.environ.get("JAVA_TOOL_OPTIONS", "")
         if _JVM_LOG_TO_STDERR not in opts:
             os.environ["JAVA_TOOL_OPTIONS"] = f"{opts} {_JVM_LOG_TO_STDERR}".strip()
@@ -55,7 +56,7 @@ class TWCEnv:
 
     def reset(self, seed: int) -> Obs:
         self.steps = 0
-        _, infos = self.env.reset(seed=seed, gameFold=self.fold, generateGoldPath=True)
+        _, infos = self.env.reset(seed=seed, gameFold=self.fold, generateGoldPath=self.generate_gold)
         return self._obs(infos, False)
 
     def step(self, action: str) -> tuple[Obs, float]:
@@ -65,3 +66,8 @@ class TWCEnv:
 
     def gold(self) -> list[str]:
         return list(self.env.getGoldActionSequence())
+
+    def close(self):
+        self.env.close()
+        # TextWorld's destructor can send another shutdown request while Java is exiting.
+        self.env._gateway.java_process.wait(timeout=10)
