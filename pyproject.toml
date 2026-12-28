@@ -12,6 +12,7 @@ dependencies = [
     "peft",
     "textworld-express==1.1.0",
     "matplotlib",
+    "PySide6-Essentials>=6.6,<7",
 ]
 
 [project.optional-dependencies]
