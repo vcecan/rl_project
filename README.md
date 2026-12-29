@@ -6,13 +6,15 @@ Four policy-gradient agents and a Double Dueling DQN learn to put away four obje
 
 Each agent trained for 1,440 episodes per seed. Success rates cover the same 200 games × 3 training seeds. Mean steps include failures. We computed Qwen features in FP16 on an RTX 3060. CPU runs use FP32 and may yield different scores.
 
-| Agent | By step 20 | By step 50 | Mean steps |
-|---|---:|---:|---:|
-| REINFORCE | 74.33% | 100.00% | 18.105 |
-| REINFORCE + baseline | 54.83% | 96.83% | 21.880 |
-| GRPO | 69.83% | 96.50% | 19.505 |
-| PPO | 76.17% | 98.17% | 18.802 |
-| Double Dueling DQN | 87.33% | 99.67% | 16.328 |
+| Agent | By step 20 | By step 50 | Mean steps | No classifier (50) | No memory (50) |
+|---|---:|---:|---:|---:|---:|
+| REINFORCE | 74.33% | 100.00% | 18.105 | 86.83% | 0.00% |
+| REINFORCE + baseline | 54.83% | 96.83% | 21.880 | 86.50% | 0.00% |
+| GRPO | 69.83% | 96.50% | 19.505 | 83.67% | 0.00% |
+| PPO | 76.17% | 98.17% | 18.802 | 91.67% | 0.17% |
+| Double Dueling DQN | 87.33% | 99.67% | 16.328 | 91.33% | 0.83% |
+
+The shared baseline with a fixed policy and a trained classifier solved 27.00% by step 20 and 92.67% by step 50.
 
 ## Run the Qt demo
 
@@ -26,6 +28,6 @@ py -3.12 -m venv .venv
 & ".\Demo RL.cmd"
 ```
 
-Choose a game and press **Start** to compare the four policy-gradient agents. Use the model selector to disable memory or the classifier.
+Choose a game and press **Start** to compare all five agents. The model selector switches to policies trained without memory or without the classifier. DQN plays greedily. Its heatmap uses softmax over Q-values at the training temperature.
 
-Run `.\.venv\Scripts\python -m scripts.bench_l5` for the benchmark and ablations, and `.\.venv\Scripts\python -m scripts.dqn_l5` to train and evaluate DQN separately in the same environment.
+Run `.\.venv\Scripts\python -m scripts.bench_l5` for all five agents, both ablations and the shared baseline. Add `--modes full` to run just the main comparison.
