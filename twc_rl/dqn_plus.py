@@ -42,7 +42,8 @@ class DuelingNet(nn.Module):
 
     def forward(self, x, mask):
         core = x[..., :WIDTH]
-        aux = x[..., -1:]
+        # Without the classifier the last feature is a lexical ID.
+        aux = x[..., -1:] if x.size(-1) == WIDTH + 6 else torch.zeros_like(core[..., :1])
         h = self.encoder(torch.cat([core, aux], -1))
         lex = self.lexicon(x[..., WIDTH : WIDTH + 5].long()).sum(-2).squeeze(-1)
         prior = core[..., N_FEATURES:] @ self.prior + 1.65 * aux.squeeze(-1)
@@ -116,20 +117,25 @@ class Replay:
 
 
 class Agent:
-    def __init__(self, net, scores=None, transfer=None, cost=0.0):
+    def __init__(self, net, scores=None, transfer=None, cost=0.0, use_history=True):
         self.net, self.scores, self.transfer, self.cost = net, scores, transfer, cost
+        self.use_history = use_history
 
     def new_memory(self):
-        return SemanticMemory(self.scores, self.transfer)
+        return SemanticMemory(self.scores, self.transfer, self.use_history)
 
     @torch.no_grad()
-    def choose(self, features, temperature=0.0):
+    def action_values(self, features):
         q = self.net(features[None], torch.ones((1, len(features)), dtype=torch.bool))[0]
         if self.cost:
             x = features
             bad = x[:, N_FEATURES + 8] + x[:, N_FEATURES + 1]
             moves = x[:, 4] * (4 * x[:, 7] - 1).clamp(min=0)
             q -= self.net.cfg.scale * (10 * bad + self.cost * moves)
+        return q
+
+    def choose(self, features, temperature=0.0):
+        q = self.action_values(features)
         if temperature:
             return torch.multinomial((q / temperature).softmax(0), 1).item()
         return int(q.argmax())

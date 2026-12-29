@@ -4,10 +4,11 @@ from statistics import mean
 
 import torch
 
-from scripts.train_l5 import ALGORITHMS, FOLDERS, ROOT
+from scripts import dqn_l5
+from scripts.train_l5 import FOLDERS, algorithms, checkpoint
 from twc_rl.env import TWCEnv
 from twc_rl.evaluate import load_eval_seeds
-from twc_rl.semantic_memory import SemanticPolicy, read_scores
+from twc_rl.semantic_memory import ROOT, SemanticPolicy, read_scores
 from twc_rl.transfer import test_features
 
 
@@ -20,7 +21,9 @@ def games(env):
 
 
 def policy(mode, seed, algo, scores):
-    path = FOLDERS[mode] / str(seed) / algo / "memory.pt"
+    path = checkpoint(mode, seed, algo)
+    if algo == "dqn":
+        return dqn_l5.load(path, scores)
     state = torch.load(path, map_location="cpu", weights_only=True)
     aux = state.get("transfer")
     transfer = test_features(ROOT, "test", aux) if aux else None
@@ -64,7 +67,7 @@ def main():
         scores = read_scores(ROOT, "test")
         print(f"{'Model':12} {'Algorithm':20}    SR20    SR50  Steps")
         for mode in args.modes:
-            for algo in ["fixed"] if mode == "no_rl" else ALGORITHMS:
+            for algo in algorithms(mode):
                 print(f"{mode:12} {algo:20} ", end="")
                 evaluate(env, ids, (policy(mode, seed, algo, scores) for seed in args.seeds))
     finally:

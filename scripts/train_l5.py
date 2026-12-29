@@ -6,14 +6,14 @@ from pathlib import Path
 import torch
 from torch.nn.utils.rnn import pad_sequence
 
+from scripts import dqn_l5
 from twc_rl.algos import clipped_pg_loss, gae, grpo_advantages, reinforce_advantages
 from twc_rl.env import TWCEnv
 from twc_rl.rollout import collect
-from twc_rl.semantic_memory import SemanticPolicy, read_scores
+from twc_rl.semantic_memory import ROOT, SemanticPolicy, read_scores
 from twc_rl.train import append_csv, save_checkpoint
 from twc_rl.transfer import Transfer
 
-ROOT = Path("runs/semantic")
 UPDATES = 180
 GROUP = 4
 
@@ -24,7 +24,17 @@ FOLDERS = {
     "no_memory": Path("runs/bench_l5/no_memory"),
     "no_rl": Path("runs/bench_l5/no_rl"),
 }
-ALGORITHMS = ("reinforce", "reinforce_baseline", "grpo", "ppo")
+ALGORITHMS = ("reinforce", "reinforce_baseline", "grpo", "ppo", "dqn")
+
+
+def algorithms(mode):
+    return ("fixed",) if mode == "no_rl" else ALGORITHMS
+
+
+def checkpoint(mode, seed, algo):
+    if algo == "dqn":
+        return dqn_l5.checkpoint(mode, seed)
+    return FOLDERS[mode] / str(seed) / algo / "memory.pt"
 
 
 def update(policy, optimizer, episodes, epochs=4, batch_size=128, *, algo="ppo", group_size=1, baseline=0.0):
@@ -81,10 +91,13 @@ def update(policy, optimizer, episodes, epochs=4, batch_size=128, *, algo="ppo",
 
 
 def train(mode, algo, seed, scores, updates=UPDATES):
-    out = FOLDERS[mode] / str(seed) / algo
-    out.mkdir(parents=True, exist_ok=True)
-    if (out / "memory.pt").exists():
+    path = checkpoint(mode, seed, algo)
+    if path.exists():
         return
+    if algo == "dqn":
+        return dqn_l5.train(seed, path, updates, mode)
+    out = path.parent
+    out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(seed)
     rng = random.Random(seed)
     policy = SemanticPolicy(scores, None if mode == "no_aux" else {})
@@ -131,7 +144,7 @@ def train(mode, algo, seed, scores, updates=UPDATES):
         append_csv(out / "log.csv", row)
     env.close()
     save_checkpoint(
-        out / "memory.pt",
+        path,
         dict(
             policy=policy.state_dict(),
             algo=algo,
@@ -153,7 +166,7 @@ def main():
     scores = read_scores(ROOT, "train")
     for mode in args.modes:
         for seed in args.seeds:
-            for algo in ["fixed"] if mode == "no_rl" else ALGORITHMS:
+            for algo in algorithms(mode):
                 train(mode, algo, seed, scores)
 
 

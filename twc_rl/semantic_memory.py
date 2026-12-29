@@ -1,5 +1,6 @@
 import json
 import re
+from pathlib import Path
 from zlib import crc32
 
 import torch
@@ -7,6 +8,7 @@ from torch import nn
 
 from twc_rl.memory import ActionMemory, MemoryPolicy, N_FEATURES, parse, room
 
+ROOT = Path("runs/semantic")
 MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 # Feature order matches the action rows in SemanticMemory.
 INITIAL = dict(

@@ -7,23 +7,26 @@ from statistics import mean
 
 import torch
 
-from scripts.bench_l5 import evaluate, games
-from scripts.train_l5 import ROOT
 from twc_rl.dqn_plus import Agent, Config, DuelingNet, Replay
 from twc_rl.env import TWCEnv
 from twc_rl.rollout import Episode, Step
-from twc_rl.semantic_memory import read_scores
+from twc_rl.semantic_memory import ROOT, read_scores
 from twc_rl.transfer import Transfer, test_features
 
 
-def train(seed, path, blocks=180):
+def checkpoint(mode, seed):
+    folder = "slow" if mode == "full" else mode
+    return Path("runs/dqn_plus") / folder / str(seed) / "180.pt"
+
+
+def train(seed, path, blocks=180, mode="full"):
     cfg = Config()
     torch.manual_seed(seed)
     rng, eps_rng = random.Random(seed), random.Random(seed + 91)
     scores = read_scores(ROOT, "train")
-    aux = Transfer(ROOT, scores, seed)
+    aux = Transfer(ROOT, scores, seed) if mode != "no_aux" else None
     net = DuelingNet(cfg)
-    agent = Agent(net, scores, {})
+    agent = Agent(net, scores, {} if aux else None, use_history=mode != "no_memory")
     learner = Replay(net, cfg, random.Random(seed + 31))
     env = TWCEnv(5, "train", generate_gold=False)
     folder = path.parent
@@ -58,7 +61,8 @@ def train(seed, path, blocks=180):
                         steps.append(Step("", obs.actions, i, 0.0, None, reward, nxt.done, nxt.truncated))
                         x, obs = nx, nxt
                     episodes.append(Episode(5, game, steps, obs.score >= 1, obs.score, None))
-                agent.transfer = aux.update(episodes)
+                if aux:
+                    agent.transfer = aux.update(episodes)
                 log.writerow(
                     [
                         block,
@@ -71,27 +75,33 @@ def train(seed, path, blocks=180):
                         round(time.monotonic() - start, 2),
                     ]
                 )
-        torch.save(dict(net=net.state_dict(), aux=aux.state()), path)
+        torch.save(dict(net=net.state_dict(), aux=aux.state() if aux else None, mode=mode), path)
     finally:
         env.close()
 
 
-def load(path):
+def load(path, scores=None):
     state = torch.load(path, weights_only=True, map_location="cpu")
     net = DuelingNet(Config())
     net.load_state_dict(state["net"])
-    transfer = test_features(ROOT, "test", state["aux"])
-    return Agent(net.eval(), read_scores(ROOT, "test"), transfer, cost=2.5)
+    transfer = test_features(ROOT, "test", state["aux"]) if state["aux"] else None
+    history = state.get("mode", "full") != "no_memory"
+    return Agent(
+        net.eval(), scores or read_scores(ROOT, "test"), transfer,
+        cost=2.5 if history else 0.0, use_history=history,
+    )
 
 
 def main():
+    from scripts.bench_l5 import evaluate, games
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
     args = parser.parse_args()
     torch.set_num_threads(1)
     paths = []
     for seed in args.seeds:
-        path = Path("runs/dqn_plus/slow") / str(seed) / "180.pt"
+        path = checkpoint("full", seed)
         if not path.exists():
             train(seed, path)
         paths.append(path)

@@ -9,9 +9,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from twc_rl.env import TWCEnv
 from twc_rl.memory import parse, room
-from twc_rl.semantic_memory import MODEL
-
-ROOT = Path("runs/semantic")
+from twc_rl.semantic_memory import MODEL, ROOT
 
 
 class DestinationPrior:
