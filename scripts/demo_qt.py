@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from matplotlib import rcParams
 from py4j.protocol import Py4JError
 
-from scripts.demo_l5 import MODES, NAMES
+from scripts.demo_l5 import MODES, NAMES, available
 from scripts.demo_session import Comparison, MODE_NAMES, SPEEDS
 from scripts.demo_qt_charts import Charts
 
@@ -35,7 +35,7 @@ def guide(parent):
     layout.setSpacing(14)
     layout.addWidget(QLabel("<b>TextWorld Commonsense</b>"))
     intro = QLabel(
-        "Four agents play separate copies of the same game. Each must find four objects "
+        "Five agents play separate copies of the same game. Each must find four objects "
         "in three rooms and put them in the right places. The first to reach 100% within "
         "50 steps wins. Agents can tie."
     )
@@ -47,7 +47,7 @@ def guide(parent):
             "Playback",
             "Choose a game and click Start. Pause and use Back, Next or the slider to inspect steps.",
         ),
-        ("Configuration", "Changing the game, training seed or model restarts all four agents."),
+        ("Configuration", "Changing the game, training seed or model restarts all five agents."),
         (
             "Scoring",
             "An item scores 12.5 points when held or 25 when correctly placed. Scores follow each action.",
@@ -58,8 +58,9 @@ def guide(parent):
         ),
         (
             "Model inputs",
-            "Qwen and the classifier score item–destination pairs. Blue weights show relative preferences.",
+            "Qwen and the classifier score item–destination pairs. Each agent takes its highest-scoring action.",
         ),
+        ("DQN weights", "The chart converts Q-values into relative weights using softmax at training temperature."),
     ):
         form.addRow(title, QLabel(description))
     layout.addLayout(form)
@@ -72,6 +73,7 @@ def guide(parent):
             "Subtracts a running average return to reduce variation in updates.",
             "Compares returns across attempts at the same game.",
             "Uses a value estimate and clipping to discourage large policy changes.",
+            "Double Dueling DQN estimates action values from replayed experience and three-step returns.",
         ),
     ):
         methods.addRow(name, QLabel(description))
@@ -200,6 +202,12 @@ class Window(QMainWindow):
     def reset(self):
         self.pause()
         s = self.s
+        if not available(MODES[self.mode.currentIndex()], self.seed.currentIndex()):
+            with QSignalBlocker(self.mode), QSignalBlocker(self.seed):
+                self.mode.setCurrentIndex(MODES.index(s.mode))
+                self.seed.setCurrentIndex(s.seed)
+            QMessageBox.information(self, "Models unavailable", "Run python -m scripts.train_l5 for all models.")
+            return
         s.game = int(self.game.currentText())
         s.seed = self.seed.currentIndex()
         s.mode = MODES[self.mode.currentIndex()]
@@ -224,7 +232,7 @@ class Window(QMainWindow):
             self.result.setText(
                 ("First · " if len(names) == 1 else "Tie · ")
                 + " / ".join(names)
-                + f"    {best} steps    {len(solved)}/4 solved"
+                + f"    {best} steps    {len(solved)}/{len(s.current)} solved"
             )
         else:
             self.result.setText("Step limit reached" if s.done else "")

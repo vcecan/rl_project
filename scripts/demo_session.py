@@ -1,7 +1,7 @@
 from scripts.demo_l5 import association_features
 
-COLORS = ("#215BB2", "#A45112", "#7942A2", "#00775E")
-TINTS = ("#E0EDFF", "#FBEBD6", "#F1E7FC", "#D8F3EB")
+COLORS = ("#215BB2", "#A45112", "#7942A2", "#00775E", "#BC3251")
+TINTS = ("#E0EDFF", "#FBEBD6", "#F1E7FC", "#D8F3EB", "#FBE0E6")
 SPEEDS = (0.5, 1, 2, 4)
 MODE_NAMES = {"full": "Full model", "no_aux": "No classifier", "no_memory": "No memory"}
 

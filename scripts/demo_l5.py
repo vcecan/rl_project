@@ -5,13 +5,18 @@ import re
 import torch
 
 from scripts.bench_l5 import games, policy
-from scripts.train_l5 import ALGORITHMS, ROOT, FOLDERS
+from scripts.train_l5 import ALGORITHMS, checkpoint
+from twc_rl.dqn_plus import Agent as DQNAgent
 from twc_rl.env import TWCEnv
 from twc_rl.memory import room
-from twc_rl.semantic_memory import read_scores
+from twc_rl.semantic_memory import ROOT, read_scores
 
-NAMES = ("REINFORCE", "REINFORCE + baseline", "GRPO", "PPO")
+NAMES = ("REINFORCE", "REINFORCE + baseline", "GRPO", "PPO", "DQN")
 MODES = ("full", "no_aux", "no_memory")
+
+
+def available(mode, seed):
+    return all(checkpoint(mode, seed, algo).is_file() for algo in ALGORITHMS)
 
 
 def catalogue(env):
@@ -73,7 +78,11 @@ def placement_weights(model, features, actions):
         return {}
     result = {}
     with torch.inference_mode():
-        logits, _ = model(features)
+        if isinstance(model, DQNAgent):
+            # Display relative Q-values at the training temperature. Play stays greedy.
+            logits = model.action_values(features) / model.net.cfg.temp
+        else:
+            logits, _ = model(features)
         for item, options in by_item.items():
             idx, places = zip(*options)
             weights = logits[list(idx)].softmax(0).tolist()
@@ -130,7 +139,7 @@ class Lane:
 class Race:
     def __init__(self):
         self.scores = read_scores(ROOT, "test")
-        self.pool = ThreadPoolExecutor(max_workers=4)
+        self.pool = ThreadPoolExecutor(max_workers=len(ALGORITHMS))
         self.lanes = [Lane() for _ in ALGORITHMS]
         self.rooms, self.items = catalogue(self.lanes[0].env)
 
@@ -159,8 +168,8 @@ def main():
     parser.add_argument("--game", type=int, default=20007)
     args = parser.parse_args()
     torch.set_num_threads(1)
-    if not (FOLDERS[args.mode] / str(args.seed) / "ppo/memory.pt").exists():
-        parser.error("Train the models first with python -m scripts.train_l5")
+    if not available(args.mode, args.seed):
+        parser.error(f"Missing models. Run python -m scripts.train_l5 --modes {args.mode} --seeds {args.seed}")
     race = Race()
     try:
         if args.game not in race.items:
