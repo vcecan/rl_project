@@ -28,6 +28,10 @@ py -3.12 -m venv .venv
 & ".\Demo RL.cmd"
 ```
 
-Choose a game and press **Start** to compare all five agents. The model selector switches to policies trained without memory or without the classifier. DQN plays greedily. Its heatmap uses softmax over Q-values at the training temperature.
+Choose a game, **Rooms** (1–3) and **Objects** (1–4), then press **Start**. All five agents use the same layout. Changing either count restarts the game and can change the objects. The benchmark uses 3 rooms and 4 objects. Other layouts reuse the trained weights.
+
+The model selector switches to policies trained without memory or without the classifier. DQN plays greedily. Its heatmap uses softmax over Q-values at the training temperature.
+
+If you cached Qwen features before the layout controls were added, run `.\.venv\Scripts\python -m scripts.cache_semantics test` once to cover the extra objects.
 
 Run `.\.venv\Scripts\python -m scripts.bench_l5` for all five agents, both ablations and the shared baseline. Add `--modes full` to run just the main comparison.
