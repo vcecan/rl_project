@@ -1,4 +1,4 @@
-# TextWorld Commonsense · Level 5
+# TextWorld Commonsense · Hard Difficulty
 
 Four policy-gradient agents and a Double Dueling DQN learn to put away four objects in three rooms within 50 actions. They use frozen Qwen2.5-0.5B-Instruct features, episode memory and an auxiliary placement classifier. No planner is used.
 
