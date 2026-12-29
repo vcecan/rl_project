@@ -24,6 +24,7 @@ from py4j.protocol import Py4JError
 from scripts.demo_l5 import MODES, NAMES, available
 from scripts.demo_session import Comparison, MODE_NAMES, SPEEDS
 from scripts.demo_qt_charts import Charts
+from twc_rl.env import OBJECT_COUNTS, ROOM_COUNTS
 
 TITLE = "Demo RL"
 
@@ -35,9 +36,8 @@ def guide(parent):
     layout.setSpacing(14)
     layout.addWidget(QLabel("<b>TextWorld Commonsense</b>"))
     intro = QLabel(
-        "Five agents play separate copies of the same game. Each must find four objects "
-        "in three rooms and put them in the right places. The first to reach 100% within "
-        "50 steps wins. Agents can tie."
+        "Five agents play separate copies of the same game. The first to put every object "
+        "in its correct place within 50 steps wins. Agents can tie."
     )
     intro.setWordWrap(True)
     layout.addWidget(intro)
@@ -47,10 +47,11 @@ def guide(parent):
             "Playback",
             "Choose a game and click Start. Pause and use Back, Next or the slider to inspect steps.",
         ),
-        ("Configuration", "Changing the game, training seed or model restarts all five agents."),
+        ("Layout", "Choose 1–3 rooms and 1–4 objects. Changing either restarts all five agents."),
+        ("Training", "All models trained with 3 rooms and 4 objects. Other layouts use the same weights."),
         (
             "Scoring",
-            "An item scores 12.5 points when held or 25 when correctly placed. Scores follow each action.",
+            "Objects have equal value. Holding one earns half its value and correct placement earns the rest.",
         ),
         (
             "Preferences",
@@ -106,8 +107,11 @@ class Window(QMainWindow):
         head.addWidget(heading)
         head.addStretch()
         self.game, self.seed, self.mode, self.speed = (QComboBox() for _ in range(4))
+        self.rooms, self.objects = QComboBox(), QComboBox()
         for title, combo, options, index in (
             ("Game", self.game, list(map(str, session.choices)), session.choices.index(session.game)),
+            ("Rooms", self.rooms, list(map(str, ROOM_COUNTS)), ROOM_COUNTS.index(session.rooms)),
+            ("Objects", self.objects, list(map(str, OBJECT_COUNTS)), OBJECT_COUNTS.index(session.objects)),
             ("Seed", self.seed, ["0", "1", "2"], session.seed),
             ("Model", self.mode, [MODE_NAMES[m] for m in MODES], MODES.index(session.mode)),
             ("Speed", self.speed, [f"{v:g}×" for v in SPEEDS], session.speed),
@@ -118,7 +122,7 @@ class Window(QMainWindow):
             combo.setMaxVisibleItems(16)
             head.addWidget(combo)
             head.addSpacing(9)
-        for combo in (self.game, self.seed, self.mode):
+        for combo in (self.game, self.rooms, self.objects, self.seed, self.mode):
             combo.currentIndexChanged.connect(self.reset)
         self.speed.currentIndexChanged.connect(self.set_speed)
         self.help = QPushButton("Guide")
@@ -209,6 +213,8 @@ class Window(QMainWindow):
             QMessageBox.information(self, "Models unavailable", "Run python -m scripts.train_l5 for all models.")
             return
         s.game = int(self.game.currentText())
+        s.rooms = int(self.rooms.currentText())
+        s.objects = int(self.objects.currentText())
         s.seed = self.seed.currentIndex()
         s.mode = MODES[self.mode.currentIndex()]
         s.restart()
@@ -229,9 +235,10 @@ class Window(QMainWindow):
         if solved:
             best = min(t for t, _ in solved)
             names = [name for t, name in solved if t == best]
+            winners = "All five agents" if len(names) == len(s.current) else " / ".join(names)
             self.result.setText(
                 ("First · " if len(names) == 1 else "Tie · ")
-                + " / ".join(names)
+                + winners
                 + f"    {best} steps    {len(solved)}/{len(s.current)} solved"
             )
         else:
@@ -262,7 +269,7 @@ def application():
 
 def run(race, args):
     app = application()
-    session = Comparison(race, args.game, args.seed, args.mode, args.delay)
+    session = Comparison(race, args.game, args.seed, args.mode, args.delay, args.rooms, args.objects)
     window = Window(session)
     window.showMaximized()
     return app.exec()

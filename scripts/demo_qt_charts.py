@@ -205,6 +205,8 @@ class Charts(QWidget):
         layout.addLayout(top, 47)
         controls = QHBoxLayout()
         self.agents, self.objects = QComboBox(), QComboBox()
+        self.objects.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        self.objects.setMinimumContentsLength(21)
         self.agents.addItems(NAMES)
         self.agents.setCurrentIndex(session.agent)
         self.agents.currentIndexChanged.connect(self.pick_agent)
@@ -252,7 +254,7 @@ class Charts(QWidget):
             values = [
                 NAMES[i] + "\n" + (f["label"] or "Ready"),
                 f["room"],
-                f'{f["placed"]}/4',
+                f'{f["placed"]}/{s.objects}',
                 str(f["steps"]),
                 f'{100*f["score"]:g}%' + ("\n" + effect if effect else ""),
             ]

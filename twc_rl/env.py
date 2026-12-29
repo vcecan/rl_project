@@ -6,8 +6,10 @@ from textworld_express import TextWorldExpressEnv
 # py4j reads the JVM's first stdout line as its port; route JVM logging (e.g. Colab's cgroup warning) to stderr
 _JVM_LOG_TO_STDERR = "-Xlog:disable -Xlog:all=warning:stderr"
 
-# level -> (numLocations, numItemsToPutAway); the env refuses > 4 items (spec amendment A1)
+# Level number to (rooms, objects).
 LEVELS = {1: (1, 1), 2: (1, 2), 3: (1, 3), 4: (2, 3), 5: (3, 4)}
+ROOM_COUNTS = range(1, 4)
+OBJECT_COUNTS = range(1, 5)
 META_ACTIONS = {"look around", "inventory"}
 
 
@@ -34,9 +36,11 @@ class TWCEnv:
         self.set_level(level)
 
     def set_level(self, level: int) -> None:
-        locs, items = LEVELS[level]
-        self.level = level
-        self.env.load("twc", f"numLocations={locs},numItemsToPutAway={items},includeDoors=0,limitInventorySize=0")
+        self.configure(*LEVELS[level])
+
+    def configure(self, rooms: int, objects: int) -> None:
+        self.env.load("twc", f"numLocations={rooms},numItemsToPutAway={objects},includeDoors=0,limitInventorySize=0")
+        self.level = next((k for k, size in LEVELS.items() if size == (rooms, objects)), None)
 
     def seeds(self) -> list[int]:
         return list({"train": self.env.getValidSeedsTrain, "dev": self.env.getValidSeedsDev,

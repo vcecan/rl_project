@@ -7,7 +7,7 @@ import torch
 from scripts.bench_l5 import games, policy
 from scripts.train_l5 import ALGORITHMS, checkpoint
 from twc_rl.dqn_plus import Agent as DQNAgent
-from twc_rl.env import TWCEnv
+from twc_rl.env import LEVELS, OBJECT_COUNTS, ROOM_COUNTS, TWCEnv
 from twc_rl.memory import room
 from twc_rl.semantic_memory import ROOT, read_scores
 
@@ -19,7 +19,7 @@ def available(mode, seed):
     return all(checkpoint(mode, seed, algo).is_file() for algo in ALGORITHMS)
 
 
-def catalogue(env):
+def catalogue(env, ids):
     # The item selector uses a separate pass before the agents reset.
     opposite = {"north": "south", "south": "north", "east": "west", "west": "east"}
     rooms, items = set(), {}
@@ -35,7 +35,7 @@ def catalogue(env):
                 visit(nxt, seen, names)
                 env.step("move " + opposite[direction.lower()])
 
-    for game in games(env):
+    for game in ids:
         items[game] = []
         visit(env.reset(game), set(), items[game])
     return rooms, items
@@ -141,14 +141,26 @@ class Race:
         self.scores = read_scores(ROOT, "test")
         self.pool = ThreadPoolExecutor(max_workers=len(ALGORITHMS))
         self.lanes = [Lane() for _ in ALGORITHMS]
-        self.rooms, self.items = catalogue(self.lanes[0].env)
+        env = self.lanes[0].env
+        self.games = games(env)
+        self.layout = LEVELS[5]
+        self.rooms, self.items = catalogue(env, self.games)
 
     def close(self):
         self.pool.shutdown()
         for lane in self.lanes:
             lane.env.close()
 
-    def start(self, game, seed, mode):
+    def start(self, game, seed, mode, rooms, objects):
+        if self.layout != (rooms, objects):
+            for lane in self.lanes:
+                lane.env.configure(rooms, objects)
+            self.layout = rooms, objects
+            self.items = {}
+        if game not in self.items:
+            names, items = catalogue(self.lanes[0].env, [game])
+            self.rooms.update(names)
+            self.items.update(items)
         return [
             lane.start(game, policy(mode, seed, algo, self.scores))
             for lane, algo in zip(self.lanes, ALGORITHMS)
@@ -166,13 +178,15 @@ def main():
     parser.add_argument("--seed", type=int, choices=(0, 1, 2), default=0)
     parser.add_argument("--mode", choices=MODES, default="full")
     parser.add_argument("--game", type=int, default=20007)
+    parser.add_argument("--rooms", type=int, choices=ROOM_COUNTS, default=3)
+    parser.add_argument("--objects", type=int, choices=OBJECT_COUNTS, default=4)
     args = parser.parse_args()
     torch.set_num_threads(1)
     if not available(args.mode, args.seed):
         parser.error(f"Missing models. Run python -m scripts.train_l5 --modes {args.mode} --seeds {args.seed}")
     race = Race()
     try:
-        if args.game not in race.items:
+        if args.game not in race.games:
             parser.error("Select a game from the L5 benchmark.")
         return run(race, args)
     finally:

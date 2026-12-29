@@ -36,11 +36,12 @@ def associations(history, tick, lane, item, signals, limit=8):
 
 
 class Comparison:
-    def __init__(self, race, game=20007, seed=0, mode="full", delay=1.2):
+    def __init__(self, race, game=20007, seed=0, mode="full", delay=1.2, rooms=3, objects=4):
         self.race = race
         self.agent = 3
         self.item = None
-        self.choices = list(race.items)
+        self.choices = race.games
+        self.rooms, self.objects = rooms, objects
         self.game, self.seed, self.mode = game, seed, mode
         self.delay = max(0.08, delay)
         self.speed = 1
@@ -49,10 +50,10 @@ class Comparison:
     def restart(self):
         self.running = False
         self.tick = self.farthest = 0
+        self.history = [self.race.start(self.game, self.seed, self.mode, self.rooms, self.objects)]
         self.items = self.race.items[self.game]
         if self.item not in self.items:
             self.item = "shampoo" if "shampoo" in self.items else self.items[0]
-        self.history = [self.race.start(self.game, self.seed, self.mode)]
         self.signals = [
             association_features(lane.model, self.items, self.race.rooms) for lane in self.race.lanes
         ]
