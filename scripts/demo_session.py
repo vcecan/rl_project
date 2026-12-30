@@ -1,9 +1,9 @@
 from scripts.demo_l5 import association_features
+from scripts.demo_policies import NAMES, REFERENCES
 
 COLORS = ("#215BB2", "#A45112", "#7942A2", "#00775E", "#BC3251")
 TINTS = ("#E0EDFF", "#FBEBD6", "#F1E7FC", "#D8F3EB", "#FBE0E6")
 SPEEDS = (0.5, 1, 2, 4)
-MODE_NAMES = {"full": "Full model", "no_aux": "No classifier", "no_memory": "No memory"}
 
 
 def chart_limit(tick):
@@ -36,9 +36,12 @@ def associations(history, tick, lane, item, signals, limit=8):
 
 
 class Comparison:
-    def __init__(self, race, game=20007, seed=0, mode="full", delay=1.2, rooms=3, objects=4):
+    def __init__(
+        self, race, game=20007, seed=0, mode="full", delay=1.2, rooms=3, objects=4, reference="zero"
+    ):
         self.race = race
-        self.agent = 3
+        self.agent = NAMES.index("PPO")
+        self.reference = reference
         self.item = None
         self.choices = race.games
         self.rooms, self.objects = rooms, objects
@@ -50,7 +53,10 @@ class Comparison:
     def restart(self):
         self.running = False
         self.tick = self.farthest = 0
-        self.history = [self.race.start(self.game, self.seed, self.mode, self.rooms, self.objects)]
+        self.names = (*NAMES, REFERENCES[self.reference])
+        self.history = [
+            self.race.start(self.game, self.seed, self.mode, self.rooms, self.objects, self.reference)
+        ]
         self.items = self.race.items[self.game]
         if self.item not in self.items:
             self.item = "shampoo" if "shampoo" in self.items else self.items[0]

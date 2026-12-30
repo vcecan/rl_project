@@ -13,8 +13,8 @@ def discounted_returns(rewards: list[float], gamma: float) -> list[float]:
     return out[::-1]
 
 
-def reinforce_advantages(ep: Episode, gamma: float, baseline: float) -> list[float]:
-    return [g - baseline for g in discounted_returns([s.reward for s in ep.steps], gamma)]
+def reinforce_advantages(ep: Episode, gamma: float) -> list[float]:
+    return discounted_returns([s.reward for s in ep.steps], gamma)
 
 
 def grpo_advantages(group: list[Episode], eps: float = 1e-6) -> list[list[float]] | None:

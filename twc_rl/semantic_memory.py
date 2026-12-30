@@ -8,7 +8,7 @@ from torch import nn
 
 from twc_rl.memory import ActionMemory, MemoryPolicy, N_FEATURES, parse, room
 
-ROOT = Path("runs/semantic")
+ROOT = Path("data/semantic")
 MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 # Feature order matches the action rows in SemanticMemory.
 INITIAL = dict(
@@ -29,6 +29,10 @@ INITIAL = dict(
 )
 WIDTH = N_FEATURES + len(INITIAL)
 BUCKETS = 4096
+
+
+def checkpoint(mode, seed, algo):
+    return Path("runs/policies") / mode / str(seed) / f"{algo}.pt"
 
 
 def read_scores(root, fold):

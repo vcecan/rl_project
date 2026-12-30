@@ -9,14 +9,10 @@ requires-python = ">=3.10"
 dependencies = [
     "torch",
     "transformers>=5.0",
-    "peft",
     "textworld-express==1.1.0",
     "matplotlib",
     "PySide6-Essentials>=6.6,<7",
 ]
-
-[project.optional-dependencies]
-dev = ["pytest"]
 
 [tool.setuptools]
 packages = ["twc_rl"]

@@ -18,7 +18,6 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
-from scripts.demo_l5 import NAMES
 from scripts.demo_session import COLORS, TINTS, associations, chart_limit
 
 BLUE = LinearSegmentedColormap.from_list("preferences", ["#d9ebf9", "#094883"])
@@ -103,7 +102,19 @@ class Preferences(Plot):
         names, columns, attempts = associations(s.history, s.tick, s.agent, s.item, signals)
         self.names, self.weights = names, columns
         n, end = len(names), chart_limit(s.tick)
-        for index, title in enumerate(("Qwen", "Classifier")):
+        self.heat = None
+        if not n:
+            self.summary = ""
+            self.hint.clear()
+            self.figure.text(.5, .5, "No placement options for this item yet.", ha="center", color=MUTED)
+            self.draw_idle()
+            return
+        titles = []
+        if signals:
+            titles.append("Qwen")
+            if any(values[1] is not None for values in signals.values()):
+                titles.append("Classifier")
+        for index, title in enumerate(titles):
             ax = self.axis((0.156 + index * 0.105, 0.055, 0.09, 0.806))
             ax.set_title(title, color=MUTED, fontsize=9, pad=9)
             ax.set(xlim=(-4.2, 9.5), ylim=(n - 0.5, -0.5), xticks=[], yticks=[])
@@ -124,7 +135,8 @@ class Preferences(Plot):
                     fontsize=9,
                 )
 
-        ax = self.heat = self.axis((0.382, 0.055, 0.602, 0.806))
+        left = .172 + .105 * len(titles)
+        ax = self.heat = self.axis((left, 0.055, .984 - left, 0.806))
         image = np.empty((n, end, 4))
         image[:] = (0.985, 0.987, 0.99, 1)
         image[:, : len(columns)] = (0.937, 0.948, 0.957, 1)
@@ -149,6 +161,8 @@ class Preferences(Plot):
                     )
         ax.imshow(image, aspect="auto", interpolation="nearest")
         ax.set_yticks([])
+        if not titles:
+            ax.set_yticks(range(n), labels=names, color=INK)
         ticks = [1, *range(5, end + 1, 5)]
         ax.set_xticks([x - 1 for x in ticks], labels=["Step 1", *map(str, ticks[1:])])
         ax.xaxis.tick_top()
@@ -189,7 +203,7 @@ class Charts(QWidget):
         top = QHBoxLayout()
         self.scores = Scores()
         top.addWidget(self.scores, 47)
-        table = self.table = QTableWidget(len(NAMES), 5)
+        table = self.table = QTableWidget(len(session.names), 5)
         table.setHorizontalHeaderLabels(["Policy / last action", "Room", "Placed", "Steps", "Score"])
         table.verticalHeader().hide()
         table.verticalHeader().setSectionResizeMode(QHeaderView.Stretch)
@@ -200,15 +214,14 @@ class Charts(QWidget):
         table.setShowGrid(False)
         table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         table.cellClicked.connect(self.pick_agent)
-        table.setMinimumHeight(32 + len(NAMES) * (2 * table.fontMetrics().height() + 6))
+        table.setMinimumHeight(32 + len(session.names) * (2 * table.fontMetrics().height() + 6))
         top.addWidget(table, 53)
         layout.addLayout(top, 47)
         controls = QHBoxLayout()
         self.agents, self.objects = QComboBox(), QComboBox()
         self.objects.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.objects.setMinimumContentsLength(21)
-        self.agents.addItems(NAMES)
-        self.agents.setCurrentIndex(session.agent)
+        self.agents.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.agents.currentIndexChanged.connect(self.pick_agent)
         self.objects.currentTextChanged.connect(self.pick_item)
         for title, combo in (("Policy", self.agents), ("Item", self.objects)):
@@ -228,6 +241,10 @@ class Charts(QWidget):
         self.reset_items()
 
     def reset_items(self):
+        with QSignalBlocker(self.agents):
+            self.agents.clear()
+            self.agents.addItems(self.s.names)
+            self.agents.setCurrentIndex(self.s.agent)
         with QSignalBlocker(self.objects):
             self.objects.clear()
             self.objects.addItems(self.s.items)
@@ -252,7 +269,7 @@ class Charts(QWidget):
                 else "Step limit" if f["done"] else (f'{f["change"]*100:+g} pts' if f["change"] else "")
             )
             values = [
-                NAMES[i] + "\n" + (f["label"] or "Ready"),
+                s.names[i] + "\n" + (f["label"] or "Ready"),
                 f["room"],
                 f'{f["placed"]}/{s.objects}',
                 str(f["steps"]),

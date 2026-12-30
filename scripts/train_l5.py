@@ -1,7 +1,6 @@
 import argparse
+import csv
 import random
-import time
-from pathlib import Path
 
 import torch
 from torch.nn.utils.rnn import pad_sequence
@@ -10,34 +9,18 @@ from scripts import dqn_l5
 from twc_rl.algos import clipped_pg_loss, gae, grpo_advantages, reinforce_advantages
 from twc_rl.env import TWCEnv
 from twc_rl.rollout import collect
-from twc_rl.semantic_memory import ROOT, SemanticPolicy, read_scores
-from twc_rl.train import append_csv, save_checkpoint
+from twc_rl.semantic_memory import ROOT, SemanticPolicy, checkpoint, read_scores
 from twc_rl.transfer import Transfer
 
 UPDATES = 180
 GROUP = 4
 
 
-FOLDERS = {
-    "full": Path("runs/transfer"),
-    "no_aux": ROOT,
-    "no_memory": Path("runs/bench_l5/no_memory"),
-    "no_rl": Path("runs/bench_l5/no_rl"),
-}
-ALGORITHMS = ("reinforce", "reinforce_baseline", "grpo", "ppo", "dqn")
+MODES = ("full", "no_aux", "no_memory", "no_rl")
+ALGORITHMS = ("reinforce", "grpo", "ppo", "dqn")
 
 
-def algorithms(mode):
-    return ("fixed",) if mode == "no_rl" else ALGORITHMS
-
-
-def checkpoint(mode, seed, algo):
-    if algo == "dqn":
-        return dqn_l5.checkpoint(mode, seed)
-    return FOLDERS[mode] / str(seed) / algo / "memory.pt"
-
-
-def update(policy, optimizer, episodes, epochs=4, batch_size=128, *, algo="ppo", group_size=1, baseline=0.0):
+def update(policy, optimizer, episodes, epochs=4, batch_size=128, *, algo="ppo", group_size=1):
     if algo == "ppo":
         adv, targets = zip(*(gae(ep, 0.99, 0.95) for ep in episodes))
         targets = torch.tensor([v for seq in targets for v in seq])
@@ -56,9 +39,8 @@ def update(policy, optimizer, episodes, epochs=4, batch_size=128, *, algo="ppo",
         if not kept:
             return
         episodes = kept
-    elif algo in ("reinforce", "reinforce_baseline"):
-        b = baseline if algo == "reinforce_baseline" else 0.0
-        adv = [reinforce_advantages(ep, 0.99, b) for ep in episodes]
+    elif algo == "reinforce":
+        adv = [reinforce_advantages(ep, 0.99) for ep in episodes]
     else:
         raise ValueError(algo)
     steps = [s for ep in episodes for s in ep.steps]
@@ -70,7 +52,7 @@ def update(policy, optimizer, episodes, epochs=4, batch_size=128, *, algo="ppo",
     adv = torch.tensor([a for seq in adv for a in seq])
     if algo == "ppo":
         adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
-    if algo.startswith("reinforce"):
+    if algo == "reinforce":
         epochs, batch_size = 1, n
     for _ in range(epochs):
         for ix in torch.randperm(n).split(batch_size):
@@ -79,7 +61,7 @@ def update(policy, optimizer, episodes, epochs=4, batch_size=128, *, algo="ppo",
             logp = d.log_prob(choices[ix])
             actor = (
                 -(logp * adv[ix]).mean()
-                if algo.startswith("reinforce")
+                if algo == "reinforce"
                 else clipped_pg_loss(logp, old[ix], adv[ix])
             )
             critic = (values - targets[ix]).square().mean() if algo == "ppo" else 0.0
@@ -95,7 +77,7 @@ def train(mode, algo, seed, scores, updates=UPDATES):
     if path.exists():
         return
     if algo == "dqn":
-        return dqn_l5.train(seed, path, updates, mode)
+        return dqn_l5.train(seed, path, scores, updates, mode)
     out = path.parent
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(seed)
@@ -117,56 +99,39 @@ def train(mode, algo, seed, scores, updates=UPDATES):
         optimizer.add_param_group(dict(params=[policy.scale], lr=0.01))
     env = TWCEnv(5, "train", generate_gold=False)
     seeds = env.seeds()
-    total, baseline = 0, 0.0
-    start = time.monotonic()
-    for i in range(1, updates + 1):
-        games = rng.sample(seeds, 2)
-        torch.manual_seed(seed * 1000000 + i)
-        episodes = collect(policy, env, games, GROUP)
-        for ep in episodes:
-            if ep.success:
-                ep.steps[-1].reward += 0.5
-        total += sum(len(e.steps) for e in episodes)
-        if mode != "no_rl":
-            update(policy, optimizer, episodes, algo=algo, group_size=GROUP, baseline=baseline)
-        if aux:
-            policy.transfer = aux.update(episodes)
-        mean_return = sum(sum(s.reward for s in e.steps) for e in episodes) / len(episodes)
-        if algo == "reinforce_baseline":
-            baseline = 0.9 * baseline + 0.1 * mean_return
-        row = dict(
-            update=i,
-            env_steps=total,
-            seconds=round(time.monotonic() - start, 2),
-            mean_return=mean_return,
-            success_rate=sum(e.success for e in episodes) / len(episodes),
-        )
-        append_csv(out / "log.csv", row)
+    total = 0
+    with path.with_suffix(".csv").open("w", newline="") as log:
+        writer = csv.writer(log)
+        writer.writerow(["block", "steps", "mean_return", "success"])
+        for i in range(1, updates + 1):
+            games = rng.sample(seeds, 2)
+            torch.manual_seed(seed * 1000000 + i)
+            episodes = collect(policy, env, games, GROUP)
+            for ep in episodes:
+                if ep.success:
+                    ep.steps[-1].reward += 0.5
+            total += sum(len(e.steps) for e in episodes)
+            if mode != "no_rl":
+                update(policy, optimizer, episodes, algo=algo, group_size=GROUP)
+            if aux:
+                policy.transfer = aux.update(episodes)
+            mean_return = sum(sum(s.reward for s in e.steps) for e in episodes) / len(episodes)
+            writer.writerow([i, total, mean_return, sum(e.success for e in episodes) / len(episodes)])
     env.close()
-    save_checkpoint(
-        path,
-        dict(
-            policy=policy.state_dict(),
-            algo=algo,
-            seed=seed,
-            update=updates,
-            use_history=policy.use_history,
-            transfer=aux.state() if aux else None,
-        ),
-    )
-    print(mode, algo, seed, row)
+    torch.save(dict(weights=policy.state_dict(), classifier=aux.state() if aux else None), path)
+    print(path, total, "steps")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
-    parser.add_argument("--modes", nargs="+", choices=FOLDERS, default=list(FOLDERS))
+    parser.add_argument("--modes", nargs="+", choices=MODES, default=["full"])
     args = parser.parse_args()
     torch.set_num_threads(1)
     scores = read_scores(ROOT, "train")
     for mode in args.modes:
         for seed in args.seeds:
-            for algo in algorithms(mode):
+            for algo in (("fixed",) if mode == "no_rl" else ALGORITHMS):
                 train(mode, algo, seed, scores)
 
 

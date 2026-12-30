@@ -1,0 +1,24 @@
+agent,mode,wins20,wins50,episodes
+REINFORCE,plain,2,2,600
+GRPO,plain,0,0,600
+PPO,plain,0,0,600
+DQN,plain,1,1,600
+REINFORCE,memory,41,239,600
+GRPO,memory,0,88,600
+PPO,memory,41,414,600
+DQN,memory,120,390,600
+REINFORCE,memory_prior,14,437,600
+GRPO,memory_prior,4,192,600
+PPO,memory_prior,54,454,600
+DQN,memory_prior,23,234,600
+REINFORCE,memory_prior_qwen,77,521,600
+GRPO,memory_prior_qwen,55,502,600
+PPO,memory_prior_qwen,166,550,600
+DQN,memory_prior_qwen,181,548,600
+REINFORCE,full,446,600,600
+GRPO,full,419,579,600
+PPO,full,457,589,600
+DQN,full,524,598,600
+Qwen zero-shot,zero,0,0,200
+Fixed policy,initial,33,312,600
+Fixed policy,no_rl,162,556,600

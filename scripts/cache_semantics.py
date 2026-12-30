@@ -7,7 +7,6 @@ import torch
 from torch.nn.utils.rnn import pad_sequence
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from scripts.bench_l5 import games
 from scripts.demo_l5 import catalogue
 from twc_rl.env import OBJECT_COUNTS, ROOM_COUNTS, TWCEnv
 from twc_rl.memory import parse, room
@@ -78,7 +77,7 @@ def vocabulary(fold):
             obs, _ = env.step(action)
     if fold == "test":
         # A game ID can yield different objects when the layout changes.
-        ids = games(env)
+        ids = json.loads(Path("data/games.json").read_text())
         for rooms in ROOM_COUNTS:
             for count in OBJECT_COUNTS:
                 env.configure(rooms, count)
@@ -124,7 +123,7 @@ def build(fold, prior, root):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("folds", nargs="+", choices=["train", "dev", "test"])
+    parser.add_argument("folds", nargs="+", choices=["train", "test"])
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args()
     args.root.mkdir(exist_ok=True, parents=True)
